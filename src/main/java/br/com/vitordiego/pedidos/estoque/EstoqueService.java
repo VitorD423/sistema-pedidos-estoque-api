@@ -1,71 +1,105 @@
 package br.com.vitordiego.pedidos.estoque;
 
+import br.com.vitordiego.pedidos.produto.Produto;
+import br.com.vitordiego.pedidos.produto.ProdutoRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.ArrayList;
 
-
+@Service
+@Transactional
 public class EstoqueService {
 
-    private final Map<Long, Estoque> estoques = new HashMap<>();
+    private final EstoqueRepository estoqueRepository;
+    private final ProdutoRepository produtoRepository;
 
-    public void cadastrarEstoque(Estoque estoque) {
+    public EstoqueService(EstoqueRepository estoqueRepository,
+                          ProdutoRepository produtoRepository) {
+        this.estoqueRepository = estoqueRepository;
+        this.produtoRepository = produtoRepository;
+    }
+
+    public Estoque cadastrarEstoque(Long idProduto,
+                                    int quantidadeFisica,
+                                    int estoqueMinimo,
+                                    String localizacao) {
+
+        if (idProduto == null) {
+            throw new IllegalArgumentException("ID é obrigatório");
+        }
+
+        Produto produto = produtoRepository.findById(idProduto)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Produto não encontrado"));
+
+        Estoque estoque = new Estoque(
+                produto,
+                quantidadeFisica,
+                estoqueMinimo,
+                localizacao
+        );
+
+        return cadastrarEstoque(estoque);
+    }
+
+    public Estoque cadastrarEstoque(Estoque estoque) {
 
         if (estoque == null) {
-            throw new IllegalArgumentException("Estoque é obrigatório");
+            throw new IllegalArgumentException(
+                    "Estoque é obrigatório");
         }
 
         Long idProduto = estoque.getProduto().getId();
 
-        if (estoques.containsKey(idProduto)) {
+        if (idProduto == null ||
+                !produtoRepository.existsById(idProduto)) {
+            throw new IllegalStateException(
+                    "Produto não cadastrado");
+        }
+
+        if (estoqueRepository.existsById(idProduto)) {
             throw new IllegalStateException(
                     "Produto já possui estoque cadastrado");
         }
 
-        estoques.put(idProduto, estoque);
+        return estoqueRepository.save(estoque);
     }
 
+    @Transactional(readOnly = true)
     public Estoque buscarPorId(Long idProduto) {
 
         if (idProduto == null) {
             throw new IllegalArgumentException("ID é obrigatório");
         }
 
-        Estoque estoque = estoques.get(idProduto);
-
-        if (estoque == null) {
-            throw new IllegalStateException("Estoque não encontrado");
-        }
-
-        return estoque;
+        return estoqueRepository.findById(idProduto)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Estoque não encontrado"));
     }
 
+    @Transactional(readOnly = true)
     public Estoque buscarPorSku(String sku) {
 
         if (sku == null || sku.isBlank()) {
-            throw new IllegalArgumentException("SKU é obrigatório");
+            throw new IllegalArgumentException(
+                    "SKU é obrigatório");
         }
 
-        for (Estoque estoque : estoques.values()) {
-            if (estoque.getProduto().getSku().equalsIgnoreCase(sku)) {
-                return estoque;
-            }
-        }
-
-        throw new IllegalStateException("Estoque não encontrado");
+        return estoqueRepository
+                .findByProduto_SkuIgnoreCase(sku)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Estoque não encontrado"));
     }
 
+    @Transactional(readOnly = true)
     public List<Estoque> listarEstoques() {
-        return new ArrayList<>(estoques.values());
+        return estoqueRepository.findAll();
     }
 
+    @Transactional(readOnly = true)
     public List<Estoque> listarEstoquesParaReposicao() {
-        return estoques.values()
-                .stream()
-                .filter(Estoque::precisaReposicao)
-                .toList();
+        return estoqueRepository.listarParaReposicao();
     }
 
     public void adicionarEstoque(Long idProduto, int quantidade) {
@@ -77,7 +111,8 @@ public class EstoqueService {
         Estoque estoque = buscarPorId(idProduto);
 
         if (!estoque.getProduto().isAtivo()) {
-            throw new IllegalStateException("Produto está inativo");
+            throw new IllegalStateException(
+                    "Produto está inativo");
         }
 
         estoque.reservar(quantidade);
@@ -92,5 +127,43 @@ public class EstoqueService {
         Estoque estoque = buscarPorId(idProduto);
         estoque.baixarEstoque(quantidade);
     }
-}
 
+    public EstoqueResponse cadastrar(EstoqueRequest dados) {
+        return EstoqueResponse.de(cadastrarEstoque(
+                dados.produtoId(),
+                dados.quantidadeFisica(),
+                dados.estoqueMinimo(),
+                dados.localizacao()
+        ));
+    }
+
+    @Transactional(readOnly = true)
+    public List<EstoqueResponse> listar() {
+        return listarEstoques().stream()
+                .map(EstoqueResponse::de)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<EstoqueResponse> listarReposicao() {
+        return listarEstoquesParaReposicao().stream()
+                .map(EstoqueResponse::de)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public EstoqueResponse consultarPorId(Long idProduto) {
+        return EstoqueResponse.de(buscarPorId(idProduto));
+    }
+
+    @Transactional(readOnly = true)
+    public EstoqueResponse consultarPorSku(String sku) {
+        return EstoqueResponse.de(buscarPorSku(sku));
+    }
+
+    public EstoqueResponse registrarEntrada(Long idProduto,
+                                            int quantidade) {
+        adicionarEstoque(idProduto, quantidade);
+        return EstoqueResponse.de(buscarPorId(idProduto));
+    }
+}

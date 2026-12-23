@@ -1,13 +1,39 @@
 package br.com.vitordiego.pedidos.estoque;
 
 import br.com.vitordiego.pedidos.produto.Produto;
+import jakarta.persistence.*;
 
+@Entity
+@Table(name = "estoques")
 public class Estoque {
-    private final Produto produto;
+
+    @Id
+    @Column(name = "produto_id")
+    private Long id;
+
+    @MapsId
+    @OneToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "produto_id", nullable = false)
+    private Produto produto;
+
+    @Column(nullable = false)
     private int quantidadeFisica;
+
+    @Column(nullable = false)
     private int quantidadeReservada;
+
+    @Column(nullable = false)
     private int estoqueMinimo;
+
+    @Column(nullable = false)
     private String localizacao;
+
+    @Version
+    @Column(nullable = false)
+    private Long versao;
+
+    protected Estoque() {
+    }
 
     public Estoque(Produto produto, int quantidadeFisica,
                    int estoqueMinimo, String localizacao) {
@@ -17,15 +43,18 @@ public class Estoque {
         }
 
         if (quantidadeFisica < 0) {
-            throw new IllegalArgumentException("Quantidade física não pode ser negativa");
+            throw new IllegalArgumentException(
+                    "Quantidade física não pode ser negativa");
         }
 
         if (estoqueMinimo < 0) {
-            throw new IllegalArgumentException("Estoque mínimo não pode ser negativo");
+            throw new IllegalArgumentException(
+                    "Estoque mínimo não pode ser negativo");
         }
 
         if (localizacao == null || localizacao.isBlank()) {
-            throw new IllegalArgumentException("Localização é obrigatória");
+            throw new IllegalArgumentException(
+                    "Localização é obrigatória");
         }
 
         this.produto = produto;
@@ -34,6 +63,7 @@ public class Estoque {
         this.localizacao = localizacao;
         this.quantidadeReservada = 0;
     }
+
     public int getQuantidadeDisponivel() {
         return quantidadeFisica - quantidadeReservada;
     }
@@ -94,6 +124,10 @@ public class Estoque {
         return getQuantidadeDisponivel() <= estoqueMinimo;
     }
 
+    public Long getId() {
+        return id;
+    }
+
     public Produto getProduto() {
         return produto;
     }
@@ -124,6 +158,4 @@ public class Estoque {
                 ", localizacao='" + localizacao + '\'' +
                 '}';
     }
-
 }
-
