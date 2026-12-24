@@ -3,113 +3,203 @@ package br.com.vitordiego.pedidos.pagamento;
 import br.com.vitordiego.pedidos.pedido.Pedido;
 import br.com.vitordiego.pedidos.pedido.PedidoService;
 import br.com.vitordiego.pedidos.pedido.StatusPedido;
+import br.com.vitordiego.pedidos.pedido.PedidoCanceladoEvent;
 
-import java.util.HashMap;
-import java.util.Map;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.context.event.EventListener;
 
+
+import java.util.List;
+
+@Service
+@Transactional
 public class PagamentoService {
 
-    private final Map<Long, Pagamento> pagamentos = new HashMap<>();
+    private final PagamentoRepository pagamentoRepository;
     private final PedidoService pedidoService;
 
-    public PagamentoService(PedidoService pedidoService) {
+    public PagamentoService(
+            PagamentoRepository pagamentoRepository,
+            PedidoService pedidoService) {
 
-        if (pedidoService == null) {
-            throw new IllegalArgumentException(
-                    "PedidoService é obrigatório");
-        }
-
+        this.pagamentoRepository = pagamentoRepository;
         this.pedidoService = pedidoService;
     }
 
-    public Pagamento criarPagamento(Long idPedido,
-                                    FormaPagamento formaPagamento) {
+    public Pagamento criarPagamento(
+            Long idPedido, FormaPagamento formaPagamento) {
 
-        Pedido pedido = pedidoService.buscarPorId(idPedido);
+        Pedido pedido = pedidoService
+                .buscarParaPagamento(idPedido);
 
-        boolean existePagamento = pagamentos.values()
-                .stream()
-                .anyMatch(pagamento ->
-                        pagamento.getIdPedido() == pedido.getId()
-                                && (pagamento.getStatus() == StatusPagamento.PENDENTE
-                                || pagamento.getStatus() == StatusPagamento.APROVADO));
+        boolean existePagamento =
+                pagamentoRepository.existsByPedido_IdAndStatusIn(
+                        idPedido,
+                        List.of(
+                                StatusPagamento.PENDENTE,
+                                StatusPagamento.APROVADO
+                        )
+                );
 
         if (existePagamento) {
             throw new IllegalStateException(
                     "Pedido já possui um pagamento pendente ou aprovado");
         }
 
-        Pagamento pagamento = new Pagamento(pedido, formaPagamento);
+        Pagamento pagamento = new Pagamento(
+                pedido, formaPagamento);
 
-        pagamentos.put(pagamento.getId(), pagamento);
+        return pagamentoRepository.save(pagamento);
+    }
 
-        return pagamento;
+    private Long buscarIdPedido(Long idPagamento) {
+
+        if (idPagamento == null) {
+            throw new IllegalArgumentException(
+                    "ID é obrigatório");
+        }
+
+        return pagamentoRepository.buscarIdPedido(idPagamento)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Pagamento não encontrado"));
+    }
+
+    private Pagamento buscarPagamentoInterno(Long idPagamento) {
+
+        return pagamentoRepository.findById(idPagamento)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Pagamento não encontrado"));
     }
 
     public Pagamento buscarPorId(Long idPagamento) {
 
-        if (idPagamento == null) {
-            throw new IllegalArgumentException("ID é obrigatório");
+        Long idPedido = buscarIdPedido(idPagamento);
+
+        Pedido pedido = pedidoService.buscarPorId(idPedido);
+
+        Pagamento pagamento =
+                buscarPagamentoInterno(idPagamento);
+
+        if (pedido.getStatus() == StatusPedido.CANCELADO
+                && pagamento.getStatus() == StatusPagamento.PENDENTE) {
+
+            pagamento.cancelar();
         }
-
-        Pagamento pagamento = pagamentos.get(idPagamento);
-
-        if (pagamento == null) {
-            throw new IllegalStateException("Pagamento não encontrado");
-        }
-
-        sincronizarPagamento(pagamento);
 
         return pagamento;
     }
 
+    private Pagamento buscarParaOperacao(Long idPagamento) {
+
+        Long idPedido = buscarIdPedido(idPagamento);
+
+        pedidoService.buscarParaPagamento(idPedido);
+
+        return buscarPagamentoInterno(idPagamento);
+    }
+
     public void aprovarPagamento(Long idPagamento) {
 
-        Pagamento pagamento = buscarPorId(idPagamento);
+        Pagamento pagamento = buscarParaOperacao(idPagamento);
 
         if (pagamento.getStatus() != StatusPagamento.PENDENTE) {
-            throw new IllegalStateException("Pagamento não está pendente");
+            throw new IllegalStateException(
+                    "Pagamento não está pendente");
         }
 
-        pedidoService.confirmarPagamento(pagamento.getIdPedido());
+        pedidoService.confirmarPagamento(
+                pagamento.getIdPedido());
 
         pagamento.aprovar();
     }
 
     public void recusarPagamento(Long idPagamento) {
 
-        Pagamento pagamento = buscarPorId(idPagamento);
+        Pagamento pagamento = buscarParaOperacao(idPagamento);
 
         pagamento.recusar();
     }
 
     public void reembolsarPagamento(Long idPagamento) {
 
-        Pagamento pagamento = buscarPorId(idPagamento);
+        Pagamento pagamento = buscarParaOperacao(idPagamento);
 
         if (pagamento.getStatus() != StatusPagamento.APROVADO) {
-            throw new IllegalStateException("Pagamento não está aprovado");
+            throw new IllegalStateException(
+                    "Pagamento não está aprovado");
         }
 
-        Pedido pedido = pedidoService.buscarPorId(pagamento.getIdPedido());
-
-        if (pedido.getStatus() != StatusPedido.CANCELADO) {
-            pedidoService.cancelarPedido(pedido.getId());
-        }
+        pedidoService.cancelarPedidoPorReembolso(
+                pagamento.getIdPedido());
 
         pagamento.reembolsar();
     }
 
-    private void sincronizarPagamento(Pagamento pagamento) {
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void aoCancelarPedido(PedidoCanceladoEvent evento) {
 
-        if (pagamento.getStatus() == StatusPagamento.PENDENTE) {
+        List<Pagamento> pagamentos =
+                pagamentoRepository.findAllByPedido_IdAndStatus(
+                        evento.pedidoId(),
+                        StatusPagamento.PENDENTE
+                );
 
-            Pedido pedido = pedidoService.buscarPorId(
-                    pagamento.getIdPedido());
-
-            if (pedido.getStatus() == StatusPedido.CANCELADO) {
-                pagamento.cancelar();
-            }
+        for (Pagamento pagamento : pagamentos) {
+            pagamento.cancelar();
         }
+    }
+
+    public PagamentoResponse cadastrar(PagamentoRequest request) {
+
+        return PagamentoResponse.de(
+                criarPagamento(
+                        request.pedidoId(),
+                        request.formaPagamento()
+                )
+        );
+    }
+
+    public PagamentoResponse consultarPorId(Long idPagamento) {
+
+        return PagamentoResponse.de(
+                buscarPorId(idPagamento));
+    }
+
+    public List<PagamentoResponse> listarPorPedido(Long idPedido) {
+
+        pedidoService.buscarPorId(idPedido);
+
+        return pagamentoRepository
+                .findAllByPedido_IdOrderByIdAsc(idPedido)
+                .stream()
+                .map(PagamentoResponse::de)
+                .toList();
+    }
+
+    public PagamentoResponse aprovar(Long idPagamento) {
+
+        aprovarPagamento(idPagamento);
+
+        return PagamentoResponse.de(
+                buscarPagamentoInterno(idPagamento));
+    }
+
+    public PagamentoResponse recusar(Long idPagamento) {
+
+        recusarPagamento(idPagamento);
+
+        return PagamentoResponse.de(
+                buscarPagamentoInterno(idPagamento));
+    }
+
+    public PagamentoResponse reembolsar(Long idPagamento) {
+
+        reembolsarPagamento(idPagamento);
+
+        return PagamentoResponse.de(
+                buscarPagamentoInterno(idPagamento));
     }
 }

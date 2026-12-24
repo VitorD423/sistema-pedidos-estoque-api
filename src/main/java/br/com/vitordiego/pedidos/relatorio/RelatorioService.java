@@ -1,63 +1,91 @@
 package br.com.vitordiego.pedidos.relatorio;
 
 import br.com.vitordiego.pedidos.estoque.Estoque;
+import br.com.vitordiego.pedidos.estoque.EstoqueResponse;
 import br.com.vitordiego.pedidos.estoque.EstoqueService;
-import br.com.vitordiego.pedidos.pedido.ItemPedido;
-import br.com.vitordiego.pedidos.pedido.Pedido;
-import br.com.vitordiego.pedidos.pedido.PedidoService;
+import br.com.vitordiego.pedidos.pedido.PedidoRepository;
 import br.com.vitordiego.pedidos.pedido.StatusPedido;
 
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.math.BigDecimal;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
+@Service
+@Transactional(readOnly = true)
 public class RelatorioService {
 
-    private final PedidoService pedidoService;
+    private final PedidoRepository pedidoRepository;
     private final EstoqueService estoqueService;
 
-    public RelatorioService(PedidoService pedidoService,
-                            EstoqueService estoqueService) {
+    public RelatorioService(
+            PedidoRepository pedidoRepository,
+            EstoqueService estoqueService) {
 
-        if (pedidoService == null || estoqueService == null) {
-            throw new IllegalArgumentException(
-                    "Os serviços são obrigatórios");
-        }
-
-        this.pedidoService = pedidoService;
+        this.pedidoRepository = pedidoRepository;
         this.estoqueService = estoqueService;
     }
 
     public BigDecimal calcularTotalVendasConfirmadas() {
-        return pedidoService.listarPedidos()
-                .stream()
-                .filter(pedido -> pedido.getStatus() == StatusPedido.CONFIRMADO)
-                .map(Pedido::calcularTotal)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal total = pedidoRepository.somarTotalVendas(
+                StatusPedido.CONFIRMADO);
+
+        return total == null ? BigDecimal.ZERO : total;
     }
 
     public Map<StatusPedido, Long> contarPedidosPorStatus() {
-        return pedidoService.listarPedidos()
-                .stream()
-                .collect(Collectors.groupingBy(
-                        Pedido::getStatus,
-                        Collectors.counting()
-                ));
+
+        Map<StatusPedido, Long> resultado =
+                new EnumMap<>(StatusPedido.class);
+
+        for (StatusPedido status : StatusPedido.values()) {
+            resultado.put(status, 0L);
+        }
+
+        for (PedidoRepository.ContagemStatus contagem :
+                pedidoRepository.contarPorStatus()) {
+
+            resultado.put(
+                    contagem.getStatus(),
+                    contagem.getQuantidade()
+            );
+        }
+
+        return resultado;
     }
 
     public Map<String, Long> quantidadeVendidaPorSku() {
-        return pedidoService.listarPedidos()
-                .stream()
-                .filter(pedido -> pedido.getStatus() == StatusPedido.CONFIRMADO)
-                .flatMap(pedido -> pedido.getItens().stream())
-                .collect(Collectors.groupingBy(
-                        item -> item.getProduto().getSku(),
-                        Collectors.summingLong(ItemPedido::getQuantidade)
-                ));
+
+        Map<String, Long> resultado = new LinkedHashMap<>();
+
+        for (PedidoRepository.VendaSku venda :
+                pedidoRepository.somarQuantidadePorSku(
+                        StatusPedido.CONFIRMADO)) {
+
+            resultado.put(
+                    venda.getSku(),
+                    venda.getQuantidade()
+            );
+        }
+
+        return resultado;
     }
 
     public List<Estoque> listarEstoquesParaReposicao() {
+
         return estoqueService.listarEstoquesParaReposicao();
+    }
+
+    public List<EstoqueResponse> listarReposicao() {
+
+        return listarEstoquesParaReposicao()
+                .stream()
+                .map(EstoqueResponse::de)
+                .toList();
     }
 }

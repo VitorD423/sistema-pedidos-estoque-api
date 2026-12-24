@@ -1,39 +1,77 @@
 package br.com.vitordiego.pedidos.pedido;
 
 import br.com.vitordiego.pedidos.cliente.Cliente;
+import jakarta.persistence.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import br.com.vitordiego.pedidos.produto.GeradorId;
-import java.math.BigDecimal;
+import java.util.Objects;
 
+@Entity
+@Table(name = "pedidos")
 public class Pedido {
 
-    private final long id;
-    private final Cliente cliente;
-    private final LocalDateTime dataCriacao;
-    private final List<ItemPedido> itens = new ArrayList<>();
+    @Id
+    @GeneratedValue(
+            strategy = GenerationType.SEQUENCE,
+            generator = "pedido_seq"
+    )
+    @SequenceGenerator(
+            name = "pedido_seq",
+            sequenceName = "pedido_seq",
+            allocationSize = 1
+    )
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "cliente_id", nullable = false,
+            updatable = false)
+    private Cliente cliente;
+
+    @Column(name = "data_criacao", nullable = false,
+            updatable = false)
+    private LocalDateTime dataCriacao;
+
+    @OneToMany(
+            mappedBy = "pedido",
+            cascade = CascadeType.ALL,
+            orphanRemoval = true
+    )
+    @OrderBy("id ASC")
+    private List<ItemPedido> itens = new ArrayList<>();
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
     private StatusPedido status = StatusPedido.PENDENTE;
 
+    @Version
+    @Column(nullable = false)
+    private Long versao;
+
+    protected Pedido() {
+    }
 
     public Pedido(Cliente cliente) {
-        if (cliente == null){
-            throw new IllegalArgumentException("Cliente é obrigatório");
+
+        if (cliente == null) {
+            throw new IllegalArgumentException(
+                    "Cliente é obrigatório");
         }
 
-        this.id = GeradorId.gerar();
         this.cliente = cliente;
         this.dataCriacao = LocalDateTime.now();
     }
 
     public BigDecimal calcularTotal() {
+
         return itens.stream()
                 .map(ItemPedido::calcularSubtotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    public long getId() {
+    public Long getId() {
         return id;
     }
 
@@ -54,33 +92,43 @@ public class Pedido {
     }
 
     void adicionarItem(ItemPedido item) {
+
         verificarPedidoPendente();
 
         if (item == null) {
-            throw new IllegalArgumentException("Item é obrigatório");
+            throw new IllegalArgumentException(
+                    "Item é obrigatório");
         }
 
         for (ItemPedido existente : itens) {
-            if (existente.getProduto().getId()
-                    .equals(item.getProduto().getId())) {
+
+            if (Objects.equals(
+                    existente.getProduto().getId(),
+                    item.getProduto().getId())) {
 
                 throw new IllegalStateException(
                         "Produto já adicionado ao pedido");
             }
         }
 
+        item.vincularPedido(this);
         itens.add(item);
     }
 
     void removerItem(ItemPedido item) {
+
         verificarPedidoPendente();
 
         if (!itens.remove(item)) {
-            throw new IllegalStateException("Item não encontrado");
+            throw new IllegalStateException(
+                    "Item não encontrado");
         }
+
+        item.desvincularPedido();
     }
 
     private void verificarPedidoPendente() {
+
         if (status != StatusPedido.PENDENTE) {
             throw new IllegalStateException(
                     "Somente pedidos pendentes podem ser alterados");
@@ -88,6 +136,7 @@ public class Pedido {
     }
 
     void finalizarPedido() {
+
         verificarPedidoPendente();
 
         if (itens.isEmpty()) {
@@ -99,6 +148,7 @@ public class Pedido {
     }
 
     void confirmarPagamento() {
+
         if (status != StatusPedido.AGUARDANDO_PAGAMENTO) {
             throw new IllegalStateException(
                     "Pedido não está aguardando pagamento");
@@ -108,6 +158,7 @@ public class Pedido {
     }
 
     void cancelarPedido() {
+
         if (status == StatusPedido.CANCELADO) {
             throw new IllegalStateException(
                     "Pedido já está cancelado");

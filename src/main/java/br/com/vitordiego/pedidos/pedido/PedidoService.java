@@ -4,44 +4,52 @@ import br.com.vitordiego.pedidos.cliente.Cliente;
 import br.com.vitordiego.pedidos.cliente.ClienteService;
 import br.com.vitordiego.pedidos.estoque.Estoque;
 import br.com.vitordiego.pedidos.estoque.EstoqueService;
-import java.util.List;
-import java.util.HashMap;
-import java.util.Map;
-import java.time.LocalDateTime;
 
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.scheduling.annotation.Scheduled;
+
+import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.List;
+
+@Service
+@Transactional
 public class PedidoService {
 
-    private final Map<Long, Pedido> pedidos = new HashMap<>();
+    private final PedidoRepository pedidoRepository;
     private final EstoqueService estoqueService;
     private final ClienteService clienteService;
+    private final ApplicationEventPublisher eventos;
 
-    public PedidoService(EstoqueService estoqueService,
-                         ClienteService clienteService) {
+    public PedidoService(PedidoRepository pedidoRepository,
+                         EstoqueService estoqueService,
+                         ClienteService clienteService,
+                         ApplicationEventPublisher eventos) {
 
-        if (estoqueService == null || clienteService == null) {
-            throw new IllegalArgumentException(
-                    "Os serviços são obrigatórios");
-        }
-
+        this.pedidoRepository = pedidoRepository;
         this.estoqueService = estoqueService;
         this.clienteService = clienteService;
+        this.eventos = eventos;
     }
 
     public Pedido criarPedido(Long idCliente) {
+
         Cliente cliente = clienteService.buscarPorId(idCliente);
 
         Pedido pedido = new Pedido(cliente);
 
-        pedidos.put(pedido.getId(), pedido);
-
-        return pedido;
+        return pedidoRepository.save(pedido);
     }
 
     public Pedido buscarPorId(Long idPedido) {
 
         Pedido pedido = buscarPorIdInterno(idPedido);
 
-        expirarPedidos();
+        if (pedido.reservaExpirada(LocalDateTime.now())) {
+            cancelarPedidoInterno(pedido);
+        }
 
         return pedido;
     }
@@ -49,26 +57,38 @@ public class PedidoService {
     private Pedido buscarPorIdInterno(Long idPedido) {
 
         if (idPedido == null) {
-            throw new IllegalArgumentException("ID é obrigatório");
+            throw new IllegalArgumentException(
+                    "ID é obrigatório");
         }
 
-        Pedido pedido = pedidos.get(idPedido);
+        return pedidoRepository.buscarParaAtualizar(idPedido)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Pedido não encontrado"));
+    }
 
-        if (pedido == null) {
-            throw new IllegalStateException("Pedido não encontrado");
+    private Pedido buscarPedidoParaOperacao(Long idPedido) {
+
+        Pedido pedido = buscarPorIdInterno(idPedido);
+
+        if (pedido.reservaExpirada(LocalDateTime.now())) {
+            throw new IllegalStateException(
+                    "A reserva do pedido expirou");
         }
 
         return pedido;
     }
 
+    public Pedido buscarParaPagamento(Long idPedido) {
+
+        return buscarPedidoParaOperacao(idPedido);
+    }
+
     public void adicionarItem(Long idPedido, Long idProduto,
                               int quantidade) {
 
-        Pedido pedido = buscarPorId(idPedido);
+        Pedido pedido = buscarPedidoParaOperacao(idPedido);
 
-        if (pedido.getStatus() != StatusPedido.PENDENTE) {
-            throw new IllegalStateException("Pedido não está pendente");
-        }
+        verificarPendente(pedido);
 
         Estoque estoque = estoqueService.buscarPorId(idProduto);
 
@@ -78,51 +98,54 @@ public class PedidoService {
 
         estoqueService.reservar(idProduto, quantidade);
 
-        try {
-            pedido.adicionarItem(item);
-        } catch (RuntimeException e) {
-            estoqueService.liberarReserva(idProduto, quantidade);
-            throw e;
-        }
+        pedido.adicionarItem(item);
     }
 
     private ItemPedido buscarItem(Pedido pedido, Long idProduto) {
 
         if (idProduto == null) {
-            throw new IllegalArgumentException("ID do produto é obrigatório");
+            throw new IllegalArgumentException(
+                    "ID do produto é obrigatório");
         }
 
         return pedido.getItens()
                 .stream()
-                .filter(item -> item.getProduto().getId().equals(idProduto))
+                .filter(item -> item.getProduto()
+                        .getId().equals(idProduto))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException(
                         "Item não encontrado no pedido"));
     }
 
-    public void removerItem(Long idPedido, Long idProduto) {
-
-        Pedido pedido = buscarPorId(idPedido);
+    private void verificarPendente(Pedido pedido) {
 
         if (pedido.getStatus() != StatusPedido.PENDENTE) {
-            throw new IllegalStateException("Pedido não está pendente");
+            throw new IllegalStateException(
+                    "Pedido não está pendente");
         }
+    }
+
+    public void removerItem(Long idPedido, Long idProduto) {
+
+        Pedido pedido = buscarPedidoParaOperacao(idPedido);
+
+        verificarPendente(pedido);
 
         ItemPedido item = buscarItem(pedido, idProduto);
 
-        estoqueService.liberarReserva(idProduto, item.getQuantidade());
+        estoqueService.liberarReserva(
+                idProduto, item.getQuantidade());
 
         pedido.removerItem(item);
     }
 
-    public void alterarQuantidade(Long idPedido, Long idProduto,
+    public void alterarQuantidade(Long idPedido,
+                                  Long idProduto,
                                   int novaQuantidade) {
 
-        Pedido pedido = buscarPorId(idPedido);
+        Pedido pedido = buscarPedidoParaOperacao(idPedido);
 
-        if (pedido.getStatus() != StatusPedido.PENDENTE) {
-            throw new IllegalStateException("Pedido não está pendente");
-        }
+        verificarPendente(pedido);
 
         if (novaQuantidade <= 0) {
             throw new IllegalArgumentException(
@@ -134,8 +157,11 @@ public class PedidoService {
         int diferenca = novaQuantidade - item.getQuantidade();
 
         if (diferenca > 0) {
+
             estoqueService.reservar(idProduto, diferenca);
+
         } else if (diferenca < 0) {
+
             estoqueService.liberarReserva(idProduto, -diferenca);
         }
 
@@ -143,35 +169,25 @@ public class PedidoService {
     }
 
     public void finalizarPedido(Long idPedido) {
-        Pedido pedido = buscarPorId(idPedido);
+
+        Pedido pedido = buscarPedidoParaOperacao(idPedido);
+
         pedido.finalizarPedido();
-    }
-
-    private void verificarReservas(Pedido pedido) {
-        for (ItemPedido item : pedido.getItens()) {
-
-            Estoque estoque = estoqueService.buscarPorId(
-                    item.getProduto().getId());
-
-            if (estoque.getQuantidadeReservada() < item.getQuantidade()) {
-                throw new IllegalStateException(
-                        "Quantidade reservada insuficiente");
-            }
-        }
     }
 
     public void confirmarPagamento(Long idPedido) {
 
-        Pedido pedido = buscarPorId(idPedido);
+        Pedido pedido = buscarPedidoParaOperacao(idPedido);
 
-        if (pedido.getStatus() != StatusPedido.AGUARDANDO_PAGAMENTO) {
+        if (pedido.getStatus()
+                != StatusPedido.AGUARDANDO_PAGAMENTO) {
+
             throw new IllegalStateException(
                     "Pedido não está aguardando pagamento");
         }
 
-        verificarReservas(pedido);
+        for (ItemPedido item : itensOrdenados(pedido)) {
 
-        for (ItemPedido item : pedido.getItens()) {
             estoqueService.baixarEstoque(
                     item.getProduto().getId(),
                     item.getQuantidade()
@@ -185,50 +201,156 @@ public class PedidoService {
 
         Pedido pedido = buscarPorIdInterno(idPedido);
 
-        if (pedido.getStatus() == StatusPedido.CANCELADO) {
-            throw new IllegalStateException("Pedido já está cancelado");
+        if (pedido.getStatus() == StatusPedido.CONFIRMADO) {
+            throw new IllegalStateException(
+                    "Pedidos confirmados devem ser reembolsados");
         }
 
-        if (pedido.getStatus() == StatusPedido.CONFIRMADO) {
+        cancelarPedidoInterno(pedido);
+    }
 
-            for (ItemPedido item : pedido.getItens()) {
+    public void cancelarPedidoPorReembolso(Long idPedido) {
+
+        Pedido pedido = buscarPorIdInterno(idPedido);
+
+        if (pedido.getStatus() != StatusPedido.CONFIRMADO) {
+            throw new IllegalStateException(
+                    "Pedido não está confirmado");
+        }
+
+        cancelarPedidoInterno(pedido);
+    }
+
+    private void cancelarPedidoInterno(Pedido pedido) {
+
+        if (pedido.getStatus() == StatusPedido.CANCELADO) {
+            throw new IllegalStateException(
+                    "Pedido já está cancelado");
+        }
+
+        for (ItemPedido item : itensOrdenados(pedido)) {
+
+            Long idProduto = item.getProduto().getId();
+            int quantidade = item.getQuantidade();
+
+            if (pedido.getStatus() == StatusPedido.CONFIRMADO) {
+
                 estoqueService.adicionarEstoque(
-                        item.getProduto().getId(),
-                        item.getQuantidade()
-                );
-            }
+                        idProduto, quantidade);
 
-        } else {
+            } else {
 
-            verificarReservas(pedido);
-
-            for (ItemPedido item : pedido.getItens()) {
                 estoqueService.liberarReserva(
-                        item.getProduto().getId(),
-                        item.getQuantidade()
-                );
+                        idProduto, quantidade);
             }
         }
 
         pedido.cancelarPedido();
+
+        eventos.publishEvent(
+                new PedidoCanceladoEvent(pedido.getId()));
     }
 
+    private List<ItemPedido> itensOrdenados(Pedido pedido) {
+
+        return pedido.getItens()
+                .stream()
+                .sorted(Comparator.comparing(
+                        item -> item.getProduto().getId()))
+                .toList();
+    }
+
+    @Scheduled(fixedDelay = 30_000)
     public void expirarPedidos() {
+
         expirarPedidos(LocalDateTime.now());
     }
 
     void expirarPedidos(LocalDateTime agora) {
 
-        for (Pedido pedido : pedidos.values()) {
+        List<Long> ids = pedidoRepository.buscarIdsExpiraveis(
+                List.of(
+                        StatusPedido.PENDENTE,
+                        StatusPedido.AGUARDANDO_PAGAMENTO
+                ),
+                agora.minusMinutes(15)
+        );
+
+        for (Long id : ids) {
+
+            Pedido pedido = buscarPorIdInterno(id);
 
             if (pedido.reservaExpirada(agora)) {
-                cancelarPedido(pedido.getId());
+                cancelarPedidoInterno(pedido);
             }
         }
     }
 
     public List<Pedido> listarPedidos() {
+
         expirarPedidos();
-        return List.copyOf(pedidos.values());
+
+        return pedidoRepository.findAll();
+    }
+
+    public PedidoResponse cadastrar(PedidoRequest request) {
+
+        return PedidoResponse.de(
+                criarPedido(request.clienteId()));
+    }
+
+    public PedidoResponse consultarPorId(Long idPedido) {
+
+        return PedidoResponse.de(buscarPorId(idPedido));
+    }
+
+    public List<PedidoResponse> listar() {
+
+        return listarPedidos()
+                .stream()
+                .map(PedidoResponse::de)
+                .toList();
+    }
+
+    public PedidoResponse adicionarItem(
+            Long idPedido, ItemPedidoRequest request) {
+
+        adicionarItem(
+                idPedido,
+                request.produtoId(),
+                request.quantidade()
+        );
+
+        return PedidoResponse.de(buscarPorIdInterno(idPedido));
+    }
+
+    public PedidoResponse removerItemDoPedido(
+            Long idPedido, Long idProduto) {
+
+        removerItem(idPedido, idProduto);
+
+        return PedidoResponse.de(buscarPorIdInterno(idPedido));
+    }
+
+    public PedidoResponse alterarQuantidadeItem(
+            Long idPedido, Long idProduto, int quantidade) {
+
+        alterarQuantidade(idPedido, idProduto, quantidade);
+
+        return PedidoResponse.de(buscarPorIdInterno(idPedido));
+    }
+
+    public PedidoResponse finalizar(Long idPedido) {
+
+        finalizarPedido(idPedido);
+
+        return PedidoResponse.de(buscarPorIdInterno(idPedido));
+    }
+
+    public PedidoResponse cancelar(Long idPedido) {
+
+        cancelarPedido(idPedido);
+
+        return PedidoResponse.de(buscarPorIdInterno(idPedido));
     }
 }
