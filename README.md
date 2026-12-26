@@ -78,6 +78,8 @@ Recursos implementados:
 - Proteção contra CSRF.
 - Bloqueio de requisições não autorizadas.
 - Cadastro de operadores restrito a administradores.
+- Alteração da própria senha por ADMIN ou OPERADOR em `PATCH /sessao/senha`, com senha atual, nova senha e confirmação (`senhaAtual`, `novaSenha`, `confirmacaoNovaSenha`).
+- Encerramento da sessão atual e expiração das demais sessões registradas do usuário após a troca de senha.
 - Credenciais configuradas por variáveis de ambiente.
 
 ## Arquitetura
