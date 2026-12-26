@@ -1,0 +1,82 @@
+package br.com.vitordiego.pedidos.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+
+@Configuration
+@EnableWebSecurity
+public class SecurityConfig {
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+
+        return PasswordEncoderFactories
+                .createDelegatingPasswordEncoder();
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http) throws Exception {
+
+        http
+                .csrf(csrf -> csrf.spa())
+
+                .authorizeHttpRequests(auth -> auth
+
+                        .requestMatchers("/login", "/error")
+                        .permitAll()
+
+                        .requestMatchers(
+                                "/relatorios/**",
+                                "/usuarios/**",
+                                "/pagamentos/*/reembolsar",
+                                "/estoques/reposicao"
+                        ).hasRole("ADMIN")
+
+                        .requestMatchers(
+                                "/swagger-ui.html",
+                                "/swagger-ui/**",
+                                "/v3/api-docs/**"
+                        ).hasAnyRole("ADMIN", "OPERADOR")
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/produtos/**",
+                                "/categorias/**",
+                                "/estoques/**"
+                        ).hasAnyRole("ADMIN", "OPERADOR")
+
+                        .requestMatchers(
+                                "/produtos/**",
+                                "/categorias/**",
+                                "/estoques/**"
+                        ).hasRole("ADMIN")
+
+                        .requestMatchers(
+                                "/clientes/**",
+                                "/pedidos/**",
+                                "/pagamentos/**"
+                        ).hasAnyRole("ADMIN", "OPERADOR")
+
+                        .anyRequest().denyAll()
+                )
+
+                .formLogin(form -> form
+                        .defaultSuccessUrl("/swagger-ui.html", false)
+                        .permitAll()
+                )
+
+                .logout(logout -> logout
+                        .logoutSuccessUrl("/login?logout")
+                        .permitAll()
+                );
+
+        return http.build();
+    }
+}
