@@ -4,12 +4,12 @@ import br.com.vitordiego.pedidos.pedido.Pedido;
 import br.com.vitordiego.pedidos.pedido.PedidoService;
 import br.com.vitordiego.pedidos.pedido.StatusPedido;
 import br.com.vitordiego.pedidos.pedido.PedidoCanceladoEvent;
+import br.com.vitordiego.pedidos.excecao.RecursoNaoEncontradoException;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.context.event.EventListener;
-
 
 import java.util.List;
 
@@ -62,14 +62,14 @@ public class PagamentoService {
         }
 
         return pagamentoRepository.buscarIdPedido(idPagamento)
-                .orElseThrow(() -> new IllegalStateException(
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Pagamento não encontrado"));
     }
 
     private Pagamento buscarPagamentoInterno(Long idPagamento) {
 
         return pagamentoRepository.findById(idPagamento)
-                .orElseThrow(() -> new IllegalStateException(
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Pagamento não encontrado"));
     }
 
@@ -148,6 +148,7 @@ public class PagamentoService {
                 );
 
         for (Pagamento pagamento : pagamentos) {
+
             pagamento.cancelar();
         }
     }

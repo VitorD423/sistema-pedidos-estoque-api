@@ -4,7 +4,7 @@ import br.com.vitordiego.pedidos.cliente.Cliente;
 import br.com.vitordiego.pedidos.cliente.ClienteService;
 import br.com.vitordiego.pedidos.estoque.Estoque;
 import br.com.vitordiego.pedidos.estoque.EstoqueService;
-
+import br.com.vitordiego.pedidos.excecao.RecursoNaoEncontradoException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,7 +62,7 @@ public class PedidoService {
         }
 
         return pedidoRepository.buscarParaAtualizar(idPedido)
-                .orElseThrow(() -> new IllegalStateException(
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Pedido não encontrado"));
     }
 
@@ -113,7 +113,7 @@ public class PedidoService {
                 .filter(item -> item.getProduto()
                         .getId().equals(idProduto))
                 .findFirst()
-                .orElseThrow(() -> new IllegalStateException(
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Item não encontrado no pedido"));
     }
 

@@ -1,5 +1,6 @@
 package br.com.vitordiego.pedidos.cliente;
 
+import br.com.vitordiego.pedidos.excecao.RecursoNaoEncontradoException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,7 +45,7 @@ public class ClienteService {
         }
 
         return clienteRepository.findById(id)
-                .orElseThrow(() -> new IllegalStateException(
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Cliente não encontrado"));
     }
 
@@ -58,7 +59,7 @@ public class ClienteService {
         String cpfNormalizado = cpf.replaceAll("\\D", "");
 
         return clienteRepository.findByCpf(cpfNormalizado)
-                .orElseThrow(() -> new IllegalStateException(
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Cliente não encontrado"));
     }
 
@@ -76,9 +77,9 @@ public class ClienteService {
 
     @Transactional(readOnly = true)
     public List<Cliente> listarClientes() {
+
         return clienteRepository.findAll();
     }
-
 
     public ClienteResponse cadastrar(ClienteRequest request) {
 
@@ -157,6 +158,4 @@ public class ClienteService {
 
         return ClienteResponse.de(cliente);
     }
-
-
 }

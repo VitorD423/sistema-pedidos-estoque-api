@@ -1,9 +1,10 @@
 package br.com.vitordiego.pedidos.produto;
 
+import br.com.vitordiego.pedidos.excecao.RecursoNaoEncontradoException;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import java.math.BigDecimal;import java.math.BigDecimal;
+
+import java.math.BigDecimal;
 import java.util.List;
 
 @RestController
@@ -18,7 +19,9 @@ public class ProdutoController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public ProdutoResponse cadastrar(@RequestBody ProdutoRequest dados) {
+    public ProdutoResponse cadastrar(
+            @RequestBody ProdutoRequest dados) {
+
         return service.cadastrar(dados);
     }
 
@@ -28,32 +31,40 @@ public class ProdutoController {
     }
 
     @GetMapping("/sku/{sku}")
-    public ResponseEntity<ProdutoResponse> buscarPorSku(
+    public ProdutoResponse buscarPorSku(
             @PathVariable String sku) {
-        return ResponseEntity.of(service.buscarPorSku(sku));
+
+        return service.buscarPorSku(sku)
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
+                        "Produto não encontrado"));
     }
 
     @PatchMapping("/{id}/preco")
-    public ResponseEntity<ProdutoResponse> alterarPreco(
+    public ProdutoResponse alterarPreco(
             @PathVariable Long id,
             @RequestBody AlteracaoPreco dados) {
 
-        return ResponseEntity.of(
-                service.alterarPreco(id, dados.preco()));
+        return service.alterarPreco(id, dados.preco())
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
+                        "Produto não encontrado"));
     }
 
     @PatchMapping("/{id}/ativar")
-    public ResponseEntity<ProdutoResponse> ativar(
+    public ProdutoResponse ativar(
             @PathVariable Long id) {
 
-        return ResponseEntity.of(service.ativar(id));
+        return service.ativar(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
+                        "Produto não encontrado"));
     }
 
     @PatchMapping("/{id}/desativar")
-    public ResponseEntity<ProdutoResponse> desativar(
+    public ProdutoResponse desativar(
             @PathVariable Long id) {
 
-        return ResponseEntity.of(service.desativar(id));
+        return service.desativar(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
+                        "Produto não encontrado"));
     }
 
     public record AlteracaoPreco(BigDecimal preco) {

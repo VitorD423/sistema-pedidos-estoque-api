@@ -2,6 +2,8 @@ package br.com.vitordiego.pedidos.estoque;
 
 import br.com.vitordiego.pedidos.produto.Produto;
 import br.com.vitordiego.pedidos.produto.ProdutoRepository;
+import br.com.vitordiego.pedidos.excecao.RecursoNaoEncontradoException;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,7 +32,7 @@ public class EstoqueService {
         }
 
         Produto produto = produtoRepository.findById(idProduto)
-                .orElseThrow(() -> new IllegalStateException(
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Produto não encontrado"));
 
         Estoque estoque = new Estoque(
@@ -54,6 +56,7 @@ public class EstoqueService {
 
         if (idProduto == null ||
                 !produtoRepository.existsById(idProduto)) {
+
             throw new IllegalStateException(
                     "Produto não cadastrado");
         }
@@ -74,7 +77,7 @@ public class EstoqueService {
         }
 
         return estoqueRepository.findById(idProduto)
-                .orElseThrow(() -> new IllegalStateException(
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Estoque não encontrado"));
     }
 
@@ -88,7 +91,7 @@ public class EstoqueService {
 
         return estoqueRepository
                 .findByProduto_SkuIgnoreCase(sku)
-                .orElseThrow(() -> new IllegalStateException(
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Estoque não encontrado"));
     }
 
@@ -103,11 +106,14 @@ public class EstoqueService {
     }
 
     public void adicionarEstoque(Long idProduto, int quantidade) {
+
         Estoque estoque = buscarPorId(idProduto);
+
         estoque.adicionarEstoque(quantidade);
     }
 
     public void reservar(Long idProduto, int quantidade) {
+
         Estoque estoque = buscarPorId(idProduto);
 
         if (!estoque.getProduto().isAtivo()) {
@@ -119,16 +125,21 @@ public class EstoqueService {
     }
 
     public void liberarReserva(Long idProduto, int quantidade) {
+
         Estoque estoque = buscarPorId(idProduto);
+
         estoque.liberarReserva(quantidade);
     }
 
     public void baixarEstoque(Long idProduto, int quantidade) {
+
         Estoque estoque = buscarPorId(idProduto);
+
         estoque.baixarEstoque(quantidade);
     }
 
     public EstoqueResponse cadastrar(EstoqueRequest dados) {
+
         return EstoqueResponse.de(cadastrarEstoque(
                 dados.produtoId(),
                 dados.quantidadeFisica(),
@@ -139,6 +150,7 @@ public class EstoqueService {
 
     @Transactional(readOnly = true)
     public List<EstoqueResponse> listar() {
+
         return listarEstoques().stream()
                 .map(EstoqueResponse::de)
                 .toList();
@@ -146,6 +158,7 @@ public class EstoqueService {
 
     @Transactional(readOnly = true)
     public List<EstoqueResponse> listarReposicao() {
+
         return listarEstoquesParaReposicao().stream()
                 .map(EstoqueResponse::de)
                 .toList();
@@ -153,17 +166,21 @@ public class EstoqueService {
 
     @Transactional(readOnly = true)
     public EstoqueResponse consultarPorId(Long idProduto) {
+
         return EstoqueResponse.de(buscarPorId(idProduto));
     }
 
     @Transactional(readOnly = true)
     public EstoqueResponse consultarPorSku(String sku) {
+
         return EstoqueResponse.de(buscarPorSku(sku));
     }
 
     public EstoqueResponse registrarEntrada(Long idProduto,
                                             int quantidade) {
+
         adicionarEstoque(idProduto, quantidade);
+
         return EstoqueResponse.de(buscarPorId(idProduto));
     }
 }

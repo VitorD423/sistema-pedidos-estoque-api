@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import br.com.vitordiego.pedidos.excecao.RecursoNaoEncontradoException;
 
 @Service
 public class ProdutoService {
@@ -30,7 +31,7 @@ public class ProdutoService {
 
         Categoria categoria = categoriaRepository
                 .findById(dados.categoriaId())
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Categoria não encontrada"));
 
         Produto produto = new Produto(
