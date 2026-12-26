@@ -37,3 +37,8 @@ build/
 target/
 .env
 application-local.properties
+.env.*
+!.env.example
+.envrc
+application-local.yml
+application-local.yaml
