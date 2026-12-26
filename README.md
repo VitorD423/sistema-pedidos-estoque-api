@@ -150,12 +150,12 @@ A documentação completa dos endpoints está disponível no Swagger.
 O projeto possui 103 testes automatizados aprovados.
 
 | Tipo | Quantidade |
-|---|---:|
-| Testes unitários | 89 |
-| Testes de integração | 14 |
-| Total | 103 |
-| Falhas | 0 |
-| Erros | 0 |
+|---|-----------:|
+| Testes unitários |         89 |
+| Testes de integração |         18 |
+| Total |        107 |
+| Falhas |          0 |
+| Erros |          0 |
 
 Os testes abrangem:
 

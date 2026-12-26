@@ -15,7 +15,6 @@ public class SecurityConfig {
 
     @Bean
     public PasswordEncoder passwordEncoder() {
-
         return PasswordEncoderFactories
                 .createDelegatingPasswordEncoder();
     }
@@ -31,6 +30,16 @@ public class SecurityConfig {
 
                         .requestMatchers("/login", "/error")
                         .permitAll()
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/sessao/csrf"
+                        ).permitAll()
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/sessao/usuario"
+                        ).hasAnyRole("ADMIN", "OPERADOR")
 
                         .requestMatchers(
                                 "/relatorios/**",
