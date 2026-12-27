@@ -73,6 +73,15 @@ public class Usuario {
         return normalizado;
     }
 
+    void alterarSenhaHash(String senhaHash) {
+        if (senhaHash == null || senhaHash.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Senha protegida é obrigatória");
+        }
+
+        this.senhaHash = senhaHash;
+    }
+
     public Long getId() {
         return id;
     }
