@@ -1,9 +1,10 @@
+# Pedidos & Estoque — API Java
 
-# Sistema de Pedidos e Estoque
+API REST em **Java 17, Spring Boot e Oracle** que coordena pedidos, pagamentos simulados e estoque. Quando um cliente inclui um produto no pedido, o sistema reserva as unidades e preserva o preço daquele momento. A aprovação do pagamento confirma a venda. Um reembolso cancela o pedido e devolve as unidades ao estoque.
 
-API REST desenvolvida em Java e Spring Boot para gerenciamento de pedidos, produtos, clientes, estoque e pagamentos, com persistência em banco de dados Oracle.
+A suíte de **116 testes** cobre regras de negócio e integração com Oracle. Entre os fluxos exercitados estão pedido e pagamento, permissões de administrador e operador e encerramento de sessões após a troca de senha.
 
-O projeto tem como objetivo aplicar boas práticas de desenvolvimento back-end, arquitetura em camadas, regras de negócio, segurança e testes automatizados.
+[Veja o painel React em funcionamento na captura de tela](https://github.com/VitorD423/sistema-pedidos-estoque-web) · [Consulte os testes automatizados](#testes-automatizados)
 
 ## Tecnologias utilizadas
 
