@@ -149,13 +149,13 @@ A documentação completa dos endpoints está disponível no Swagger.
 
 ## Testes automatizados
 
-O projeto possui 103 testes automatizados aprovados.
+O projeto possui 116 testes automatizados aprovados.
 
 | Tipo | Quantidade |
 |---|-----------:|
 | Testes unitários |         89 |
-| Testes de integração |         18 |
-| Total |        107 |
+| Testes de integração |         27 |
+| Total |        116 |
 | Falhas |          0 |
 | Erros |          0 |
 
@@ -167,6 +167,7 @@ Os testes abrangem:
 - Fluxo de pedidos, pagamentos e estoque.
 - Autenticação e autorização.
 - Proteção CSRF.
+- Alteração de senha e expiração das sessões anteriores.
 
 Os testes de integração utilizam um usuário de banco de dados separado, evitando interferência nos dados utilizados pela aplicação.
 
